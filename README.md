@@ -45,7 +45,7 @@ flowchart LR
 - [Codex CLI](https://github.com/openai/codex)，用 `npm install -g @openai/codex` 安裝並登入。腳本會從 npm 全域目錄找 Codex。
 - Node.js 18 以上、`git`
 - GitHub CLI（`gh`），用來開 PR。沒有遠端時流程會停在分支提交。
-- Windows PowerShell，用來執行觀看視窗。可以不用；不用的話，其餘流程不受影響。
+- 觀看視窗：macOS／Linux 只需 Node.js；Windows 可用 PowerShell。可以不用；不用的話，其餘流程不受影響。
 
 ## 安裝
 
@@ -86,9 +86,16 @@ Claude 讀 `FOREMAN.md` 當工頭；Codex 被交派時讀 `BUILDER.md` 施工。
 
 ## 即時觀看 Codex 在做什麼
 
-交派期間會自動開一個 PowerShell 視窗，顯示 Codex 正在執行的指令、思考摘要和修改的檔案。這個視窗只讀紀錄檔，不消耗 token。也可以手動開：
+交派期間會自動開一個視窗（macOS 用終端機，Windows 用 PowerShell），顯示 Codex 正在執行的指令、思考摘要和修改的檔案。這個視窗只讀紀錄檔，不消耗 token。也可以手動開：
+
+```bash
+# macOS／Linux
+node ~/.claude/skills/semi-auto-collab/scripts/watch-codex.mjs          # 所有專案中最近一次交派
+node ~/.claude/skills/semi-auto-collab/scripts/watch-codex.mjs my-app   # 只看 my-app
+```
 
 ```powershell
+# Windows
 powershell -File "$HOME\.claude\skills\semi-auto-collab\scripts\watch-codex.ps1"          # 所有專案中最近一次交派
 powershell -File "$HOME\.claude\skills\semi-auto-collab\scripts\watch-codex.ps1" my-app   # 只看 my-app
 ```
@@ -118,15 +125,16 @@ Codex 使用 ChatGPT 訂閱額度。為了避免一個 Task 吃掉太多額度�
 | `FOREMAN.md` | Claude（工頭）的逐步檢查表 |
 | `BUILDER.md` | Codex（施工）的施工規則 |
 | `scripts/dispatch.mjs` | 包裝 `codex exec`：固定沙盒、關閉網路、40 分鐘逾時、記錄 token |
+| `scripts/watch-codex.mjs` | 即時觀看視窗（macOS／Linux／Windows，只需 Node） |
 | `scripts/watch-codex.ps1` | 即時觀看視窗（Windows PowerShell） |
+| `scripts/tests/` | 觀看視窗與交派逾時的測試：`node --test scripts/tests/*.test.mjs` |
 | `templates/` | `HANDOFF.md` Task 區塊、交派指令、報告範本 |
 | `agents/openai.yaml` | Codex 端的顯示名稱，以及「不自動觸發」設定 |
 
 ## 限制
 
 - 一次只跑一個 Task。下一個 Task 要等上一個合併後才開始，避免分支疊在一起。
-- 觀看視窗目前只有 Windows PowerShell 版本。macOS／Linux 可以直接用 `tail -f` 看 `~/.claude/semi-auto-logs/` 裡的 `.events.jsonl`。
-- 只在 Windows 實際使用過。`dispatch.mjs` 有處理 macOS／Linux 的逾時終止，但還沒在這兩個系統完整驗證。
+- 完整流程只在 Windows 實際使用過。macOS 上的逾時終止與觀看視窗已用假的 Codex 測試通過，尚未實際交派；Linux 未驗證。
 - 流程文件是繁體中文。
 
 ## 授權

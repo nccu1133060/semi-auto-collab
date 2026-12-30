@@ -2,7 +2,7 @@
 // 半自動協作：包裝 codex exec，固定安全參數、計時、記錄 token。
 // 用法：
 //   node dispatch.mjs --mode spec|build|fix --dir <專案> --task <N> --prompt-file <檔案>
-//                     [--effort medium|high] [--network off|on] [--timeout-min 40]
+//                     [--effort medium|high] [--network off|on] [--timeout-min 40] [--model <模型代號>]
 // 結果：stdout 印出一行 JSON 摘要；完整事件與最後回覆存在 ~/.claude/semi-auto-logs/<專案名>/。
 
 import { spawn, execSync } from "node:child_process";
@@ -30,6 +30,9 @@ if (!["medium", "high"].includes(effort)) throw new Error("--effort 必須是 me
 const network = mode === "spec" ? "off" : (args.network ?? "off");
 if (!["off", "on"].includes(network)) throw new Error("--network 必須是 off 或 on");
 const timeoutMin = Number(args["timeout-min"] ?? 40);
+// 模型代號只接受英數、點、連字號；沒給就用 ~/.codex/config.toml 的預設模型。
+const model = args.model;
+if (model !== undefined && !/^[A-Za-z0-9.-]+$/.test(model)) throw new Error("--model 格式不正確");
 const prompt = fs.readFileSync(args["prompt-file"], "utf8");
 
 const stamp = new Date().toISOString().replace(/[:.]/g, "-");
@@ -44,6 +47,7 @@ const codexArgs = [
   "exec", "--json",
   "-s", mode === "spec" ? "read-only" : "workspace-write",
   "-c", 'approval_policy="never"',
+  ...(model ? ["-m", model] : []),
   "-c", `model_reasoning_effort="${effort}"`,
   "-c", `sandbox_workspace_write.network_access=${network === "on"}`,
   "-C", dir,
@@ -51,11 +55,27 @@ const codexArgs = [
   "-",
 ];
 
-// 直接用 node 執行 codex 的 JS 入口，避開 Windows 的 .cmd 與 shell 引號問題。
-const codexJs = path.join(execSync("npm root -g").toString().trim(), "@openai", "codex", "bin", "codex.js");
+// 直接用 node 執行 codex 的 JS 入口，避開 shell 引號問題（Windows 另可避開 .cmd）。
+// SEMI_AUTO_CODEX_JS 只供測試替換成假的 codex。
+const codexJs = process.env.SEMI_AUTO_CODEX_JS
+  ?? path.join(execSync("npm root -g").toString().trim(), "@openai", "codex", "bin", "codex.js");
 const started = Date.now();
-const child = spawn(process.execPath, [codexJs, ...codexArgs], { stdio: ["pipe", "pipe", "pipe"] });
+// 非 Windows：讓 codex 自成一個程序群組，逾時時整組停掉（codex.js 會再開原生程式，只殺外殼會留下孤兒）。
+const child = spawn(process.execPath, [codexJs, ...codexArgs], {
+  stdio: ["pipe", "pipe", "pipe"],
+  detached: process.platform !== "win32",
+});
 child.stdin.end(prompt);
+
+// codex 在獨立群組裡收不到終端機的 Ctrl+C，由這裡轉交並整組停掉。
+if (process.platform !== "win32") {
+  for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+    process.on(sig, () => {
+      try { process.kill(-child.pid, "SIGKILL"); } catch { /* 已結束 */ }
+      process.exit(128 + (sig === "SIGINT" ? 2 : sig === "SIGTERM" ? 15 : 1));
+    });
+  }
+}
 
 const events = fs.createWriteStream(eventsFile);
 const usage = { input: 0, cached: 0, output: 0, reasoning: 0 };
@@ -90,7 +110,7 @@ const timer = setTimeout(() => {
     // 沙盒相關的子程序可能回報「無法終止」但會隨主程序結束；已實測不留殘留程序。
     try { execSync(`taskkill /pid ${child.pid} /T /F`, { stdio: "ignore" }); } catch { /* 已結束 */ }
   } else {
-    child.kill("SIGKILL");
+    try { process.kill(-child.pid, "SIGKILL"); } catch { child.kill("SIGKILL"); }
   }
 }, timeoutMin * 60 * 1000);
 
@@ -98,7 +118,7 @@ child.on("close", (code) => {
   clearTimeout(timer);
   events.end();
   const summary = {
-    task: args.task, mode, effort, network,
+    task: args.task, mode, model: model ?? "(config 預設)", effort, network,
     exitCode: code, timedOut,
     minutes: Math.round((Date.now() - started) / 600) / 100,
     tokens: usage,
