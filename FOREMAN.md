@@ -36,8 +36,9 @@
   `node <技能資料夾>/scripts/dispatch.mjs --mode build --dir <專案> --task <N> --prompt-file <暫存檔> --effort <medium|high> --network <off|on>`
   退件修正用 `--mode fix`；B3 用 `--mode spec`（自動唯讀＋高推理＋無網路）。
 - 腳本 40 分鐘會自動停止，摘要中 `timedOut: true` 視為失敗。
-- 每次交派（spec／build／fix）啟動後，自動替使用者開啟觀看視窗（Windows）：
-  `Start-Process powershell -ArgumentList "-NoProfile","-NoExit","-File","<技能資料夾>\scripts\watch-codex.ps1","<專案資料夾名>"`
+- 每次交派（spec／build／fix）啟動後，自動替使用者開啟觀看視窗：
+  - macOS：`osascript -e 'tell application "Terminal" to do script "node \"<技能資料夾>/scripts/watch-codex.mjs\" \"<專案資料夾名>\""'`（第一次會跳出「允許控制終端機」的系統詢問，按允許）
+  - Windows：`Start-Process powershell -ArgumentList "-NoProfile","-NoExit","-File","<技能資料夾>\scripts\watch-codex.ps1","<專案資料夾名>"`
   視窗只讀事件檔，不耗 token；先等腳本建立事件檔（約 2 秒）再開，才會抓到這一次的交派。
 - 等待期間不寫入任何專案檔案，只回答使用者問題。
 - 有施工階段時，每階段交派一次（指令見「施工（階段）」範本）。階段之間只看狀態行、`exitCode` 與施工欄的局部測試摘要：`完成` 才交派下一階段；`阻塞`、`失敗`、`exitCode` 非 0 或讀不到狀態 → 立即停下，照下列規則處理。狀態行只用來決定能否交派下一階段，不是驗收證據。最後一階段完成後才進 B5。
